@@ -1,0 +1,17 @@
+/* Assistant Markdown only: user messages and thinking panel stay unchanged. */
+#messages .message.assistant .family-markdown {white-space:normal;overflow-wrap:anywhere;line-height:1.75;min-width:0;max-width:100%;}
+.family-markdown > :first-child {margin-top:0;}
+.family-markdown > :last-child {margin-bottom:0;}
+.family-markdown p {margin:.6em 0 1em;}
+.family-markdown h1,.family-markdown h2,.family-markdown h3,.family-markdown h4,.family-markdown h5,.family-markdown h6 {font-weight:700;line-height:1.35;margin:1.15em 0 .5em;}
+.family-markdown h1 {font-size:1.85em;}.family-markdown h2 {font-size:1.5em;}.family-markdown h3 {font-size:1.22em;}
+.family-markdown strong {font-weight:750;}.family-markdown ul,.family-markdown ol {margin:.65em 0 1em;padding-inline-start:1.6em;}.family-markdown li {margin:.24em 0;}.family-markdown li>p {margin:.25em 0;}
+.family-markdown a {color:#accbff;text-decoration:underline;text-underline-offset:3px;}.family-markdown blockquote {border-inline-start:3px solid #7898c8;margin:.85em 0;padding:.15em .95em;color:#bcc8da;}.family-markdown hr {border:0;border-top:1px solid #ffffff24;margin:1.2em 0;}
+.family-markdown code {font:.9em ui-monospace,SFMono-Regular,Consolas,monospace;background:#ffffff0d;border:1px solid #ffffff16;border-radius:5px;padding:.12em .35em;color:#c6d9ff;}
+.family-markdown pre {margin:1em 0;padding:14px 16px;background:#11151c;border:1px solid #ffffff1a;border-radius:12px;overflow-x:auto;white-space:pre;overflow-wrap:normal;max-width:100%;}
+.family-markdown pre code {background:none;border:0;padding:0;color:#e5eaf2;font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow-wrap:normal;}
+.family-markdown .md-code-box {margin:1em 0;border:1px solid #ffffff20;border-radius:12px;background:#11151c;overflow:hidden;max-width:100%;}
+.family-markdown .md-code-bar {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:#222833;color:#c7d1df;font:12px system-ui,sans-serif;}
+.family-markdown .md-code-box pre {margin:0;border:0;border-radius:0;}
+.family-markdown .md-copy {display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer;}.family-markdown .md-copy:hover {background:#ffffff13;}.family-markdown .md-copy svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;}
+.family-markdown table {display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:1em 0;}.family-markdown th,.family-markdown td {border:1px solid #ffffff23;padding:8px 12px;text-align:left;min-width:75px;}.family-markdown th {background:#ffffff0b;font-weight:650;}
