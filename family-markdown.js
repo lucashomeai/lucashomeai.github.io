@@ -66,6 +66,7 @@ window.MathJax = {
     const controls=document.createElement('div');controls.className='md-code-controls';
     const copy=button('Copy',async()=>{try{await navigator.clipboard.writeText(raw);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1000);}catch{copy.textContent='Unavailable';}});
     controls.append(copy,button('Download',()=>downloadCode(raw,lang)));
+    controls.append(button('Canvas',()=>window.lucasOpenArtifact?.(raw,lang)));
     if(['html','css'].includes(lang))controls.append(button('Preview',()=>preview(raw,lang)));
     if(['python','py'].includes(lang))controls.append(button('Run Python',()=>window.lucasRunPython?.(raw)));
     bar.append(language,controls);pre.replaceWith(box);box.append(bar,pre);
@@ -84,6 +85,7 @@ window.MathJax = {
       }if(changed){frag.append(document.createTextNode(raw.slice(offset)));n.replaceWith(frag);}
     }
   }
+  window.lucasPreviewArtifact=preview;
   window.familyMarkdown=function(target,raw,final=false,sources=[]){const version=(versions.get(target)||0)+1;versions.set(target,version);try{target.replaceChildren(safeFragment(raw));if(final){decorateCitations(target,sources);decorateCode(target);typeset(target,version);}}catch{target.textContent=raw;}};
   // Deferred scripts execute after the DOM is parsed.
   document.getElementById('sourceClose')?.addEventListener('click',()=>document.getElementById('sourceDialog').close());
