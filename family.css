@@ -29,3 +29,44 @@ body:not(.empty) #welcome{display:none!important}
 @media(prefers-reduced-motion:reduce){#menu .deep-choice::before{animation:none!important}}
 
 #libraryDialog{box-sizing:border-box;width:min(600px,calc(100vw - 32px));max-width:calc(100vw - 32px);padding:0;margin:auto}#libraryDialog .settings-content{padding:20px;min-width:0;gap:12px}#libraryDialog .settings-head{padding:16px 20px}#libraryDialog .dialog-actions{display:flex;justify-content:flex-end;margin-top:18px}#libraryDialog #libraryUpload{display:none!important}.library-pick{display:inline-flex;align-items:center;gap:9px;padding:10px 15px;border-radius:10px;background:#344760;color:#e5efff;border:1px solid #526a88;align-self:flex-start}.library-pick svg,.library-icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.library-row{flex-wrap:nowrap;gap:8px;padding:8px 0;min-width:0}.library-row .library-file{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;border:0;padding:9px 5px;background:transparent}.library-file span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.library-file small{flex:none;color:#aab6c8}.library-row .library-icon{flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;background:transparent;color:#aab6c8}.library-row .library-icon:hover,.library-file:hover{background:#303b4a;border-radius:8px}.library-delete:hover,.library-delete[data-confirm]{color:#ff9a9a!important}.reason-progress{font-size:13px;color:#b8c9e2;line-height:1.5;margin-top:10px}.reason-progress:empty{display:none}.reasoning pre:empty{display:none}@media(prefers-reduced-motion:reduce){.deep-rocket{animation:none!important}}
+
+/* BEGIN LUCASAI NEON DEEP THINKING */
+#menu .deep-choice {
+  isolation:isolate; position:relative; overflow:hidden;
+  transition:background .22s,border-color .22s,box-shadow .22s,color .22s;
+}
+#menu .deep-choice::before,#menu .deep-choice::after {
+  content:""; position:absolute; pointer-events:none; opacity:0; z-index:-1;
+}
+#menu .deep-choice::before {
+  inset:0; background:linear-gradient(112deg,transparent 20%,#48dfff25 42%,#b597ff65 50%,#48dfff18 58%,transparent 80%);
+  transform:translateX(-115%);
+}
+#menu .deep-choice::after {
+  right:3px; bottom:5px; width:70px; height:3px;
+  background:linear-gradient(90deg,transparent,#a07bff,#72faff);
+  box-shadow:0 0 10px #5cecff; border-radius:100px;
+  transform:rotate(-42deg); transform-origin:right center;
+}
+#menu .deep-choice:hover,#menu .deep-choice:focus-visible {
+  color:#effcff; background:linear-gradient(105deg,#172a3c,#24223e 75%,#183944);
+  border-color:#6feaff; box-shadow:inset 0 0 16px #42d8ff24,0 0 12px #6a8dff45;
+}
+#menu .deep-choice:hover::before,#menu .deep-choice:focus-visible::before {
+  animation:lucas-neon-sweep 1.5s ease-out both;
+}
+#menu .deep-choice:hover::after,#menu .deep-choice:focus-visible::after {
+  animation:lucas-neon-trail .95s ease-out both;
+}
+#menu .deep-choice .deep-rocket {stroke:#b5e8ff; opacity:.85; width:20px!important;height:20px!important;}
+#menu .deep-choice:hover .deep-rocket,#menu .deep-choice:focus-visible .deep-rocket {
+  stroke:#c4ffff; opacity:1; filter:drop-shadow(0 0 4px #5dfaff) drop-shadow(0 0 7px #a18aff);
+  animation:lucas-neon-launch .95s cubic-bezier(.2,.7,.3,1) both;
+}
+#menu .deep-choice[aria-checked=true] {border-color:#7a9dd0; background:linear-gradient(105deg,#263a50,#302947);}
+#menu .deep-choice[aria-checked=true]:is(:hover,:focus-visible){border-color:#6feaff;}
+@keyframes lucas-neon-sweep {0%{opacity:0;transform:translateX(-115%)}18%{opacity:1}75%{opacity:.8}100%{opacity:0;transform:translateX(115%)}}
+@keyframes lucas-neon-trail {0%{opacity:0;transform:rotate(-42deg) scaleX(.15)}30%{opacity:1}65%{opacity:.75;transform:rotate(-42deg) scaleX(1)}100%{opacity:0;transform:rotate(-42deg) scaleX(.4)}}
+@keyframes lucas-neon-launch {0%{transform:translate(0,0)}15%{transform:translate(-3px,3px) scale(.94)}48%{transform:translate(8px,-7px) scale(1.12)}70%{transform:translate(2px,-2px)}100%{transform:translate(0,0)}}
+@media(prefers-reduced-motion:reduce){#menu .deep-choice::before,#menu .deep-choice::after,#menu .deep-choice .deep-rocket{animation:none!important;transition:none!important}#menu .deep-choice::before,#menu .deep-choice::after{opacity:0!important}}
+/* END LUCASAI NEON DEEP THINKING */
