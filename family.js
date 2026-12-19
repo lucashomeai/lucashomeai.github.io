@@ -34,6 +34,14 @@ const $=id=>document.getElementById(id);
 let account=null, pending=null, originalPrompt='', sessionVersion=0, token=null, chatId=null, mode='instant', busy=false;
 const base=window.LUCASAI_API||'';
 if(base && !/^https:\/\/[a-zA-Z0-9.-]+$/.test(base))throw new Error('Configure an HTTPS API origin.');
+/* Persistent remote session v2 */
+const sessionKey='lucasai.session.v1:'+base;
+function validSessionToken(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);}
+function sessionStorageOp(name, action, value){try{const s=window[name];if(action==='read')return s.getItem(sessionKey);if(value===null)s.removeItem(sessionKey);else s.setItem(sessionKey,value);return s.getItem(sessionKey)===value;}catch{return action==='read'?null:false;}}
+function sessionDB(action,value){return new Promise(resolve=>{let finished=false,db;const done=v=>{if(finished)return;finished=true;clearTimeout(timer);if(db)db.close();resolve(v);};const timer=setTimeout(()=>done(null),1800);try{const req=window.indexedDB.open('lucasai-auth-v2',1);req.onupgradeneeded=()=>req.result.createObjectStore('sessions');req.onerror=()=>done(null);req.onblocked=()=>done(null);req.onsuccess=()=>{db=req.result;if(finished){db.close();return;}try{const tx=db.transaction('sessions',action==='read'?'readonly':'readwrite');const store=tx.objectStore('sessions');const r=action==='read'?store.get(sessionKey):value===null?store.delete(sessionKey):store.put(value,sessionKey);tx.oncomplete=()=>done(action==='read'?r.result:true);tx.onerror=tx.onabort=()=>done(null);}catch{done(null);}};}catch{done(null);}});}
+async function readSessionToken(){if(!base)return null;for(const name of ['localStorage','sessionStorage']){const v=sessionStorageOp(name,'read');if(validSessionToken(v))return v;}const v=await sessionDB('read');return validSessionToken(v)?v:null;}
+async function rememberSessionToken(value){token=validSessionToken(value)?value:null;if(!base)return true;const local=sessionStorageOp('localStorage','write',token);const tab=sessionStorageOp('sessionStorage','write',token);const db=await sessionDB('write',token);return local||db===true||tab;}
+async function finishRemoteLogin(r){if(base&&!validSessionToken(r.token))throw new Error('Server did not return a valid remote session token. Check API origin configuration.');const saved=await rememberSessionToken(r.token);showAccount(r.user);if(!saved)$('status').textContent='Browser storage is blocked. Login works in this tab, but may not survive refresh.';}
 function requestOpts(method,body){const opts={method,credentials:base?'omit':'same-origin',cache:'no-store',headers:{'X-LucasAI-Request':'family'}};if(token)opts.headers.Authorization='Bearer '+token;if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}return opts;}
 async function api(path,method='GET',body){
   const res=await fetch(base+path,requestOpts(method,body)); const data=await res.json();
@@ -79,18 +87,18 @@ $('authForm').onsubmit=async e=>{e.preventDefault();$('authStatus').textContent=
   const credentials={username:$('username').value.trim(),password:$('password').value};
   try{const r=await api('/api/auth/login','POST',credentials);
     if(r.status==='unknown'){pending=credentials;$('signupStatus').textContent='';$('signupDialog').showModal();}
-    else {token=r.token||null;showAccount(r.user); }
+    else {await finishRemoteLogin(r); }
   }catch(err){$('authStatus').textContent=err.message;$('password').value='';}finally{$('authSubmit').disabled=false;}
 };
 function declineSignup(){pending=null;$('signupDialog').close();$('password').value='';$('authStatus').textContent='Username or Password Incorrect';$('password').focus();}
 $('signupNo').onclick=declineSignup;
 $('signupDialog').addEventListener('cancel',e=>{e.preventDefault();declineSignup();});
 $('signupYes').onclick=async()=>{if(!pending)return;$('signupYes').disabled=true;$('signupNo').disabled=true;
-  try{const r=await api('/api/auth/signup','POST',pending);token=r.token||null;showAccount(r.user);}
+  try{const r=await api('/api/auth/signup','POST',pending);await finishRemoteLogin(r);}
   catch(e){$('signupStatus').textContent=e.message;}
   finally{$('signupYes').disabled=false;$('signupNo').disabled=false;}
 };
-$('logoutButton').onclick=async()=>{if(busy){$('status').textContent='Stop the current response before logging out.';return;}try{await api('/api/auth/logout','POST');showAccount(null);}catch(e){$('status').textContent=e.message;}};
+$('logoutButton').onclick=async()=>{if(busy){$('status').textContent='Stop the current response before logging out.';return;}try{await api('/api/auth/logout','POST');await rememberSessionToken(null);showAccount(null);}catch(e){$('status').textContent=e.message;}};
 async function openSettings(){
   if(!account)return; $('profilePanel').hidden=true;$('profileButton').setAttribute('aria-expanded','false');
   $('promptStatus').textContent='Loading…';$('promptEditor').disabled=true;$('savePrompt').disabled=true;$('discardPrompt').disabled=true;
@@ -246,7 +254,20 @@ $('libraryUpload').onchange=async()=>{const file=$('libraryUpload').files[0];if(
 window.lucasRunPython=async function(code){if(!account||busy)return;const version=sessionVersion;$('pythonDialog').showModal();$('pythonOutput').textContent='Checking isolated environment…';try{const state=await api('/api/python/status');if(version!==sessionVersion)return;if(!state.enabled){$('pythonOutput').textContent=state.message;return;}if(!await window.workspaceConfirm('Run Python?','Run this code in the local isolated Python environment. No networking or GUI access.')){$('pythonOutput').textContent='Cancelled.';return;}if(version!==sessionVersion)return;$('pythonOutput').textContent='Running…';const result=await api('/api/python/run','POST',{code});if(version===sessionVersion)$('pythonOutput').textContent=(result.output||'(No output)')+'\n\nExit: '+result.exit_code+(result.timed_out?' · timed out':'')+(result.truncated?' · output truncated':'');}catch(e){$('pythonOutput').textContent=e.message;}};
 $('pythonClose').onclick=()=>$('pythonDialog').close();
 usage(null);setMode('instant');
-api('/api/auth/me').then(r=>showAccount(r.user)).catch(()=>{$('status').textContent='Cannot connect to Family server. Check the server and API configuration.';});
+/* Session restoration v2: restore before sending the first authenticated request. */
+(async()=>{
+  const v=sessionVersion;
+  const saved=await readSessionToken();
+  if(sessionVersion!==v||token!==null)return;
+  token=saved;
+  try{
+    const r=await api('/api/auth/me');
+    if(sessionVersion!==v||token!==saved)return;
+    if(!r.user&&saved){await rememberSessionToken(null);if(sessionVersion!==v||token!==null)return;}
+    showAccount(r.user);
+  }catch(e){if(sessionVersion===v&&token===saved)$('status').textContent='Cannot restore session while the Family server is unreachable. Refresh after reconnecting.';}
+})();
+
 
 /* Unified image UI v1 */
 /* Native image gallery and point selector. */
