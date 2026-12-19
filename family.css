@@ -69,3 +69,9 @@ body:not(.empty) #welcome{display:none!important}
 @keyframes lucas-neon-launch {0%{transform:translate(0,0)}15%{transform:translate(-3px,3px) scale(.94)}48%{transform:translate(8px,-7px) scale(1.12)}70%{transform:translate(2px,-2px)}100%{transform:translate(0,0)}}
 @media(prefers-reduced-motion:reduce){#menu .deep-choice::before,#menu .deep-choice::after,#menu .deep-choice .deep-rocket{animation:none!important;transition:none!important}#menu .deep-choice::before,#menu .deep-choice::after{opacity:0!important}}
 /* END LUCASAI NEON DEEP THINKING */
+
+/* Hide manual research controls */
+#researchMode, #researchButton, #researchToggle,
+button[id*="research" i], button[id*="research" i]:hover {
+    display: none !important;
+}
