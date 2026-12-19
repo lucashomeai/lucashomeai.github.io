@@ -1,7 +1,7 @@
 /* Offline static shell only; API responses and user data never enter this cache. */
 'use strict';
-const CACHE='lucas35-shell-v1';
-const ASSETS=['./','./index.html','./style.css?v=lucas35-1','./family.css?v=lucas35-1','./family-markdown.css?v=lucas35-1','./workspace.css?v=lucas35-1','./family.js?v=lucas35-1','./workspace.js?v=lucas35-1','./family-markdown.js?v=lucas35-1','./vendor/marked.js?v=lucas35-1','./vendor/highlight.min.js?v=lucas35-1','./vendor/tex-svg.js?v=lucas35-1','./config.js?v=2','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='lucas35-shell-compact-1';
+const ASSETS=['./','./index.html','./style.css?v=lucas35-1','./family.css?v=lucas35-1','./family-markdown.css?v=lucas35-1','./workspace.css?v=lucas35-compact-1','./family.js?v=lucas35-1','./workspace.js?v=lucas35-compact-1','./family-markdown.js?v=lucas35-1','./vendor/marked.js?v=lucas35-1','./vendor/highlight.min.js?v=lucas35-1','./vendor/tex-svg.js?v=lucas35-1','./config.js?v=2','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const allowed=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS);await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('lucas35-shell-')&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
