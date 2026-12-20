@@ -38,7 +38,7 @@ window.MathJax = {
     }}).catch(()=>{});
   }
   const exts={python:'py',py:'py',javascript:'js',js:'js',typescript:'ts',ts:'ts',html:'html',xml:'xml',css:'css',json:'json',csv:'csv',markdown:'md',md:'md',yaml:'yaml',yml:'yml',toml:'toml',bash:'sh',sh:'sh',shell:'sh',sql:'sql',cpp:'cpp','c++':'cpp',c:'c',java:'java',rust:'rs',go:'go',text:'txt',plaintext:'txt',svg:'svg'};
-  function downloadCode(source,lang){const ext=exts[lang]||'txt';const url=URL.createObjectURL(new Blob([source],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='lucasai-generated.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function downloadCode(source,lang,name){const ext=exts[lang]||'txt';const url=URL.createObjectURL(new Blob([source],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=(name||'lucasai-generated.'+ext).split('/').pop().replace(/[\\:*?"<>|]/g,'_');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   // Static preview only: never put untrusted HTML directly in the parent page.
   const previewTags=new Set('DIV SPAN P BR HR H1 H2 H3 H4 H5 H6 STRONG B EM I U S SMALL SUB SUP BLOCKQUOTE UL OL LI PRE CODE TABLE THEAD TBODY TFOOT TR TH TD CAPTION HEADER FOOTER MAIN SECTION ARTICLE ASIDE NAV FIGURE FIGCAPTION IMG STYLE A BUTTON INPUT LABEL SELECT OPTION TEXTAREA FORM DETAILS SUMMARY'.split(' '));
   function preview(source,lang){
@@ -61,6 +61,7 @@ window.MathJax = {
     dialog.showModal();
   }
   function interactivePreview(html){
+    if(typeof html!=='string'||html.length>10*1024*1024){alert('Preview exceeds the 10 MiB display limit. Download the project instead.');return;}
     if(!confirm('Run generated JavaScript in an isolated frame? Only run code you trust. Do not enter private information.'))return;
     const frame=document.getElementById('previewFrame'),dialog=document.getElementById('previewDialog');
     frame.setAttribute('sandbox','allow-scripts');frame.removeAttribute('srcdoc');
@@ -75,21 +76,44 @@ window.MathJax = {
     return html.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi,'').replace(/<script\b[^>]*src=[^>]*>\s*<\/script>/gi,'')+'<style>'+css.replace(/<\/style/gi,'')+'</style><script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>';
   }
   function button(label,action){const b=document.createElement('button');b.type='button';b.className='md-copy';b.textContent=window.lucasT?.(label)||label;b.onclick=action;return b;}
-  function decorateCode(root){const blocks=Array.from(root.querySelectorAll('pre code'),c=>({lang:c.className.replace(/^language-/,'').toLowerCase(),raw:c.textContent}));const project=projectHTML(blocks);for(const pre of root.querySelectorAll('pre')){
-    const code=pre.querySelector('code');if(!code)continue;const raw=code.textContent;const lang=code.className.replace(/^language-/,'').toLowerCase()||'text';
-    const box=document.createElement('div');box.className='md-code-box';const bar=document.createElement('div');bar.className='md-code-bar';const language=document.createElement('span');language.textContent=lang;
-    const controls=document.createElement('div');controls.className='md-code-controls';
-    const copy=button('Copy',async()=>{try{await navigator.clipboard.writeText(raw);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1000);}catch{copy.textContent='Unavailable';}});
-    controls.append(copy,button('Download',()=>downloadCode(raw,lang)));
-    const toggle=button('Expand',()=>{const expanded=box.classList.toggle('md-expanded');toggle.textContent=window.lucasT?.(expanded?'Collapse':'Expand')||(expanded?'Collapse':'Expand');toggle.setAttribute('aria-expanded',String(expanded));});
-    toggle.setAttribute('aria-expanded','false');controls.append(toggle);
-    pre.tabIndex=0;pre.setAttribute('aria-label','Scrollable code');
-    if(['html','css'].includes(lang))controls.append(button('Preview',()=>preview(raw,lang)));
-    if(lang==='html')controls.append(button('Run project',()=>interactivePreview(project||raw)));
-    if(['python','py'].includes(lang))controls.append(button('Run Python',()=>window.lucasRunPython?.(raw)));
-    bar.append(language,controls);pre.replaceWith(box);box.append(bar,pre);
-    try{if(raw.length<40000&&window.hljs){if(lang==='text'||lang==='plaintext'||!hljs.getLanguage(lang)){code.className='language-plaintext';}else hljs.highlightElement(code);}}catch{}
-  }}
+  const FILE_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></svg>';
+  const DOWN_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>';
+  const OPEN_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  function sourceNames(raw){
+    const names=[];const rx=/^ {0,3}(`{3,}|~{3,})([^\n\r]*)\r?\n/gm;let m,prev=0;
+    while((m=rx.exec(raw))){const info=m[2].trim();const lang=info.split(/\s|:/)[0].toLowerCase();const ext=exts[lang]||'txt';
+      const named=/(?:^|\s)(?:filename|path|file)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s]+))/i.exec(info);
+      const prior=raw.slice(prev,m.index).trimEnd().split('\n').pop()||'';
+      const heading=/^(?:#{1,6}\s*)?(?:\*\*|`)?(?:\d+[.)]\s*)?(?:File\s*:\s*)?`?([\w./ -]+\.[\w+-]{1,12})`?(?:\*\*)?:?$/i.exec(prior.trim());
+      const explicit=info.split(/\s/)[0];const colon=/^[\w+-]+:([^\s]+\.[\w+-]+)$/.exec(info);
+      const name=(named&&(named[1]||named[2]||named[3]))||(colon&&colon[1])||(/^[\w./-]+\.[\w+-]+$/.test(explicit)?explicit:null)||(heading&&heading[1])||({html:'index.html',css:'style.css',js:'script.js',python:'main.py',py:'main.py',javascript:'script.js',svg:'image.svg'}[lang]||'code.'+ext);
+      names.push({name,lang});const close=new RegExp('^ {0,3}'+m[1][0]+'{'+m[1].length+',}[ \\t]*\\r?(?:\\n|$)','gm');close.lastIndex=rx.lastIndex;const ending=close.exec(raw);if(!ending)break;rx.lastIndex=close.lastIndex;prev=rx.lastIndex;
+    }return names;
+  }
+  function svgButton(icon,label,action){const b=button(label,action);b.classList.add('file-card-icon');b.innerHTML=icon;b.title=label;b.setAttribute('aria-label',label);return b;}
+  function decorateCode(root,raw,final,packaged){
+    const blocks=[...root.querySelectorAll('pre')];if(!blocks.length)return;
+    const names=sourceNames(raw),cards=document.createElement('div');cards.className='generated-downloads inline-file-cards';
+    if(!final){for(const pre of blocks)pre.remove();const pending=document.createElement('div');pending.className='file-generating';pending.textContent=(window.lucasT?.('Generating files…')||'Generating files…')+' ('+blocks.length+')';cards.append(pending);root.append(cards);return;}
+    // Persisted server files replace the raw model code: the card downloads the actual localized bytes.
+    if(packaged){for(const pre of blocks)pre.remove();return;}
+    blocks.forEach((pre,i)=>{
+      const code=pre.querySelector('code');if(!code)return;const source=code.textContent;
+      const lang=names[i]?.lang||code.className.replace(/^language-/,'').toLowerCase()||'text';
+      const name=names[i]?.name||'code.'+(exts[lang]||'txt');
+      const box=document.createElement('div');box.className='file-card-wrap';const bar=document.createElement('div');bar.className='generated-download-card';
+      const open=document.createElement('button');open.type='button';open.className='file-card-name';open.innerHTML=FILE_ICON;const title=document.createElement('span');title.textContent=name;open.append(title);open.title='View source';open.setAttribute('aria-expanded','false');
+      const controls=document.createElement('div');controls.className='file-card-controls';controls.append(svgButton(DOWN_ICON,'Download '+name,()=>downloadCode(source,lang,name)));
+      const details=document.createElement('div');details.className='file-card-source';details.hidden=true;
+      open.onclick=()=>{details.hidden=!details.hidden;open.setAttribute('aria-expanded',String(!details.hidden));};
+      const tools=document.createElement('div');tools.className='md-code-controls';const copy=button('Copy',async()=>{try{await navigator.clipboard.writeText(source);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1000);}catch{copy.textContent='Unavailable';}});tools.append(copy);
+      if(['html','css'].includes(lang))tools.append(button('Preview',()=>preview(source,lang)));
+      if(lang==='html')tools.append(button('Run project',()=>interactivePreview(source)));
+      if(['python','py'].includes(lang))tools.append(button('Run Python',()=>window.lucasRunPython?.(source)));
+      pre.tabIndex=0;pre.setAttribute('aria-label','Scrollable source');pre.remove();details.append(tools,pre);bar.append(open,controls);box.append(bar,details);cards.append(box);
+      try{if(source.length<40000&&window.hljs){if(lang==='text'||lang==='plaintext'||!hljs.getLanguage(lang)){code.className='language-plaintext';}else {code.className='language-'+lang;hljs.highlightElement(code);}}}catch{}
+    });root.append(cards);
+  }
   function openSource(source,number){const url=validURL(source.url);if(!url)return;
     const dlg=document.getElementById('sourceDialog');if(!dlg)return;document.getElementById('sourceTitle').textContent=number+' · '+(source.title||url.hostname);
     document.getElementById('sourceSnippet').textContent=source.snippet||url.hostname;const link=document.getElementById('sourceLink');link.href=url.href;link.textContent='Open '+url.hostname;dlg.showModal();
@@ -104,7 +128,8 @@ window.MathJax = {
     }
   }
   window.lucasPreviewArtifact=preview;
-  window.familyMarkdown=function(target,raw,final=false,sources=[]){const version=(versions.get(target)||0)+1;versions.set(target,version);try{target.replaceChildren(safeFragment(raw));if(final){decorateCitations(target,sources);decorateCode(target);typeset(target,version);}}catch{target.textContent=raw;}};
+  window.lucasPreviewHTML=interactivePreview;
+  window.familyMarkdown=function(target,raw,final=false,sources=[],packaged=false){const version=(versions.get(target)||0)+1;versions.set(target,version);try{target.replaceChildren(safeFragment(raw));decorateCode(target,raw,final,packaged);if(final){decorateCitations(target,sources);typeset(target,version);}}catch{target.textContent=raw;}};
   // Deferred scripts execute after the DOM is parsed.
   document.getElementById('sourceClose')?.addEventListener('click',()=>document.getElementById('sourceDialog').close());
   document.getElementById('previewClose')?.addEventListener('click',()=>document.getElementById('previewDialog').close());
