@@ -56,17 +56,33 @@ window.MathJax = {
     }
     for(const child of input.content.childNodes)visit(child,output);
     const frame=document.getElementById('previewFrame');const dialog=document.getElementById('previewDialog');if(!frame||!dialog)return;
+    frame.onload=null;frame.setAttribute('sandbox','');frame.removeAttribute('src');
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'; script-src \'none\'"><style>body{font-family:system-ui,sans-serif;margin:16px;overflow-wrap:anywhere}img{max-width:100%}</style>'+output.innerHTML;
     dialog.showModal();
   }
-  function button(label,action){const b=document.createElement('button');b.type='button';b.className='md-copy';b.textContent=label;b.onclick=action;return b;}
-  function decorateCode(root){for(const pre of root.querySelectorAll('pre')){
+  function interactivePreview(html){
+    if(!confirm('Run generated JavaScript in an isolated frame? Only run code you trust. Do not enter private information.'))return;
+    const frame=document.getElementById('previewFrame'),dialog=document.getElementById('previewDialog');
+    frame.setAttribute('sandbox','allow-scripts');frame.removeAttribute('srcdoc');
+    frame.onload=()=>{frame.onload=null;frame.contentWindow.postMessage({type:'lucas-preview',html},'*');};
+    frame.src='./preview-runner.html';if(!dialog.open)dialog.showModal();
+  }
+  function projectHTML(blocks){
+    const html=blocks.filter(b=>b.lang==='html').map(b=>b.raw).join('\n');
+    const css=blocks.filter(b=>b.lang==='css').map(b=>b.raw).join('\n');
+    const js=blocks.filter(b=>['js','javascript'].includes(b.lang)).map(b=>b.raw).join('\n');
+    if(!html)return '';
+    return html.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi,'').replace(/<script\b[^>]*src=[^>]*>\s*<\/script>/gi,'')+'<style>'+css.replace(/<\/style/gi,'')+'</style><script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>';
+  }
+  function button(label,action){const b=document.createElement('button');b.type='button';b.className='md-copy';b.textContent=window.lucasT?.(label)||label;b.onclick=action;return b;}
+  function decorateCode(root){const blocks=Array.from(root.querySelectorAll('pre code'),c=>({lang:c.className.replace(/^language-/,'').toLowerCase(),raw:c.textContent}));const project=projectHTML(blocks);for(const pre of root.querySelectorAll('pre')){
     const code=pre.querySelector('code');if(!code)continue;const raw=code.textContent;const lang=code.className.replace(/^language-/,'').toLowerCase()||'text';
     const box=document.createElement('div');box.className='md-code-box';const bar=document.createElement('div');bar.className='md-code-bar';const language=document.createElement('span');language.textContent=lang;
     const controls=document.createElement('div');controls.className='md-code-controls';
     const copy=button('Copy',async()=>{try{await navigator.clipboard.writeText(raw);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1000);}catch{copy.textContent='Unavailable';}});
     controls.append(copy,button('Download',()=>downloadCode(raw,lang)));
     if(['html','css'].includes(lang))controls.append(button('Preview',()=>preview(raw,lang)));
+    if(lang==='html')controls.append(button('Run project',()=>interactivePreview(project||raw)));
     if(['python','py'].includes(lang))controls.append(button('Run Python',()=>window.lucasRunPython?.(raw)));
     bar.append(language,controls);pre.replaceWith(box);box.append(bar,pre);
     try{if(raw.length<40000&&window.hljs){if(lang==='text'||lang==='plaintext'||!hljs.getLanguage(lang)){code.className='language-plaintext';}else hljs.highlightElement(code);}}catch{}
@@ -89,5 +105,5 @@ window.MathJax = {
   // Deferred scripts execute after the DOM is parsed.
   document.getElementById('sourceClose')?.addEventListener('click',()=>document.getElementById('sourceDialog').close());
   document.getElementById('previewClose')?.addEventListener('click',()=>document.getElementById('previewDialog').close());
-  document.getElementById('previewDialog')?.addEventListener('close',()=>{document.getElementById('previewFrame').srcdoc='';});
+  document.getElementById('previewDialog')?.addEventListener('close',()=>{const f=document.getElementById('previewFrame');f.onload=null;f.setAttribute('sandbox','');f.removeAttribute('src');f.srcdoc='';});
 })();
