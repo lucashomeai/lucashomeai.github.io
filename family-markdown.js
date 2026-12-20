@@ -81,6 +81,9 @@ window.MathJax = {
     const controls=document.createElement('div');controls.className='md-code-controls';
     const copy=button('Copy',async()=>{try{await navigator.clipboard.writeText(raw);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1000);}catch{copy.textContent='Unavailable';}});
     controls.append(copy,button('Download',()=>downloadCode(raw,lang)));
+    const toggle=button('Expand',()=>{const expanded=box.classList.toggle('md-expanded');toggle.textContent=window.lucasT?.(expanded?'Collapse':'Expand')||(expanded?'Collapse':'Expand');toggle.setAttribute('aria-expanded',String(expanded));});
+    toggle.setAttribute('aria-expanded','false');controls.append(toggle);
+    pre.tabIndex=0;pre.setAttribute('aria-label','Scrollable code');
     if(['html','css'].includes(lang))controls.append(button('Preview',()=>preview(raw,lang)));
     if(lang==='html')controls.append(button('Run project',()=>interactivePreview(project||raw)));
     if(['python','py'].includes(lang))controls.append(button('Run Python',()=>window.lucasRunPython?.(raw)));

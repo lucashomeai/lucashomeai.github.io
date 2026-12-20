@@ -21,3 +21,14 @@
 .family-markdown .math-inline{display:inline-block;max-width:100%;vertical-align:middle}.family-markdown .math-display{display:block;max-width:100%;overflow:auto;margin:1em 0;text-align:center}.family-markdown mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden}.family-markdown mjx-container svg{max-width:none;vertical-align:middle;color:inherit}
 .family-markdown .hljs-keyword,.family-markdown .hljs-selector-tag,.family-markdown .hljs-literal{color:#c792ea}.family-markdown .hljs-string,.family-markdown .hljs-regexp,.family-markdown .hljs-attr{color:#a9d58b}.family-markdown .hljs-number,.family-markdown .hljs-symbol{color:#f3b47d}.family-markdown .hljs-comment,.family-markdown .hljs-quote{color:#8491a5;font-style:italic}.family-markdown .hljs-title,.family-markdown .hljs-function,.family-markdown .hljs-built_in{color:#87b7ff}.family-markdown .hljs-type,.family-markdown .hljs-class,.family-markdown .hljs-variable{color:#edc88a}.family-markdown .hljs-tag,.family-markdown .hljs-name{color:#f29aa4}
 .family-markdown .citation-chip{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;margin:0 2px;border:1px solid #597093;border-radius:8px;background:#334360;color:#d9e7ff;font-size:11px;vertical-align:middle;cursor:pointer;transition:background .15s,transform .15s}.family-markdown .citation-chip:hover,.family-markdown .citation-chip:focus-visible{background:#526b97;transform:translateY(-1px)}
+
+/* RC3: keep long source snippets inside the message. */
+.family-markdown .md-code-box {min-width:0;width:100%;box-sizing:border-box;}
+.family-markdown pre {max-height:180px;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;}
+.family-markdown .md-code-box.md-expanded pre {max-height:min(70vh,900px);}
+.family-markdown .md-code-box pre:focus-visible {outline:2px solid #809fff;outline-offset:-2px;}
+
+.generated-downloads {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.generated-download-card {display:flex;gap:10px;align-items:center;text-align:left;max-width:100%;min-width:0;border:1px solid #52637f;background:#222c3d;color:inherit;border-radius:10px;padding:10px 12px;cursor:pointer;}
+.generated-download-card span {overflow-wrap:anywhere;}
+.generated-download-card small {opacity:.75;white-space:nowrap;}
