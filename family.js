@@ -57,11 +57,11 @@ function showAccount(user){
   $('profilePlan').hidden=!user;
   $('profilePanel').hidden=true;$('profileButton').setAttribute('aria-expanded','false');
   $('hostSpecs').replaceChildren();$('memoryList').replaceChildren();$('promptEditor').value='';originalPrompt='';
-  $('welcomeText').textContent=user?'Ready when you need it':"Sorry, but you'll need to sign up or login to use LucasAI 3.6";
+  $('welcomeText').textContent=user?'Ready when you need it':"Sorry, but you'll need to sign up or login to use LucasAI 3.6.1";
   $('welcomeLogin').hidden=!!user;
   $('new').disabled=!user;$('chatSearch').disabled=!user;
   $('composer').inert=!user;$('composer').setAttribute('aria-disabled',String(!user));
-  $('status').textContent='';$('input').value='';$('input').placeholder='Message LucasAI 3.6';closeChatMenu();chatOpenVersion++;$('contextPopup').hidden=true;$('contextToggle').setAttribute('aria-expanded','false');
+  $('status').textContent='';$('input').value='';$('input').placeholder='Message LucasAI 3.6.1';closeChatMenu();chatOpenVersion++;$('contextPopup').hidden=true;$('contextToggle').setAttribute('aria-expanded','false');
   clearFiles();$('attach').disabled=!user;$('libraryButton').disabled=!user;$('webMode').disabled=!user;$('webMode').setAttribute('aria-pressed','false');webEnabled=false;usage(null);setMode('instant');
   if(user)refreshChats();
   for(const id of ['authDialog','signupDialog','settingsDialog','memoryDialog','chatAction','libraryDialog','exportDialog','editDialog','revisionDialog','sourceDialog','previewDialog','pythonDialog']) if($(id).open)$(id).close();
@@ -132,7 +132,7 @@ const TRASH='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h
 const GLOBE='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></svg>';
 const EXTERNAL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg>';
 let webEnabled=false, autoWeb=true, generation=null, chatOpenVersion=0, chatListVersion=0, chatMenu=null, actionRow=null, librarySelection=[], currentMessages=[];
-const MODE_NAMES={instant:'LucasAI 3.6 Helium',thinking:'LucasAI 3.6 Thinking',deep:'LucasAI 3.6 Deep Thinking'};
+const MODE_NAMES={instant:'LucasAI 3.6.1 Helium',thinking:'LucasAI 3.6.1 Thinking',deep:'LucasAI 3.6.1 Deep Thinking'};
 function setMode(value){mode=Object.hasOwn(MODE_NAMES,value)?value:'instant';$('modeLabel').textContent=window.lucasT?.(MODE_NAMES[mode])||MODE_NAMES[mode];$('mode').classList.toggle('deep-mode',mode==='deep');$('menu').querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.mode===mode)));$('menu').hidden=true;$('mode').setAttribute('aria-expanded','false');}
 function scroll(force=false){const m=$('messages');if(force||m.scrollHeight-m.scrollTop-m.clientHeight<130)m.scrollTop=m.scrollHeight;}
 $('messages').onscroll=()=>{const m=$('messages');$('scrollBottom').hidden=m.scrollHeight-m.scrollTop-m.clientHeight<150;};$('scrollBottom').onclick=()=>scroll(true);
@@ -153,7 +153,7 @@ if(role==='assistant'){const cards=document.createElement('div');cards.className
   else {title.onclick=download;title.title='Download '+f.name;}
   card.append(title,controls);wrap.append(card,details);cards.append(wrap);
 }if(cards.childElementCount)body.append(cards);}
-if(role==='assistant'){const name=document.createElement('div');name.className='speaker';name.textContent='LucasAI 3.6';row.append(name);}row.append(body);const panel=sourcesPanel(sources);if(panel)row.append(panel);const actions=document.createElement('div');actions.className='message-actions';const copy=document.createElement('button');copy.className='copy';copy.type='button';copy.title='Copy message';copy.setAttribute('aria-label','Copy message');copy.innerHTML=COPY;copy.onclick=async()=>{try{await navigator.clipboard.writeText(node.data);copy.innerHTML=CHECK;setTimeout(()=>copy.innerHTML=COPY,1000);}catch{$('status').textContent='Clipboard unavailable.';}};actions.append(copy);if(record){
+if(role==='assistant'){const name=document.createElement('div');name.className='speaker';name.textContent='LucasAI 3.6.1';row.append(name);}row.append(body);const panel=sourcesPanel(sources);if(panel)row.append(panel);const actions=document.createElement('div');actions.className='message-actions';const copy=document.createElement('button');copy.className='copy';copy.type='button';copy.title='Copy message';copy.setAttribute('aria-label','Copy message');copy.innerHTML=COPY;copy.onclick=async()=>{try{await navigator.clipboard.writeText(node.data);copy.innerHTML=CHECK;setTimeout(()=>copy.innerHTML=COPY,1000);}catch{$('status').textContent='Clipboard unavailable.';}};actions.append(copy);if(record){
     const button=document.createElement('button');button.type='button';button.className='copy message-revise';button.title=role==='user'?'Edit message':'Regenerate response';button.setAttribute('aria-label',button.title);button.innerHTML=role==='user'?PEN:'<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>';button.onclick=()=>{if(busy||!account)return;if(role==='user')openEdit(record);else{const i=currentMessages.findIndex(m=>m.id===record.id);const prior=currentMessages.slice(0,i).reverse().find(m=>m.role==='user');if(prior)confirmRevision(prior,prior.content,'Regenerate this response?');}};actions.append(button);
   }row.append(actions);$('messages').append(row);document.body.classList.remove('empty');return {row,body,node,actions,render,setSources(value){sources=value||[];}};}
 function closeChatMenu(){if(chatMenu)chatMenu.remove();chatMenu=null;}
@@ -254,7 +254,7 @@ $('exportClose').onclick=()=>$('exportDialog').close();
 for(const button of $('exportDialog').querySelectorAll('[data-export]'))button.onclick=async()=>{const target=exportTarget;if(!target||target.version!==sessionVersion)return;button.disabled=true;try{
   const r=await api('/api/chats/'+target.id);if(target.version!==sessionVersion)return;const format=button.dataset.export;let content;
   if(format==='json')content=JSON.stringify({title:target.title,chat_id:target.id,...r},null,2);
-  else content=(format==='md'?'# ':'')+target.title+'\n\n'+r.messages.map(m=>(format==='md'?'## ':'')+(m.role==='assistant'?'LucasAI 3.6':'User')+'\n\n'+m.content+(m.attachments?.length?'\n\nAttachments: '+m.attachments.map(f=>f.name).join(', '):'')+(m.sources?.length?'\n\nSources:\n'+m.sources.map((x,i)=>`[${i+1}] ${x.title} — ${x.url}`).join('\n'):'')).join('\n\n');
+  else content=(format==='md'?'# ':'')+target.title+'\n\n'+r.messages.map(m=>(format==='md'?'## ':'')+(m.role==='assistant'?'LucasAI 3.6.1':'User')+'\n\n'+m.content+(m.attachments?.length?'\n\nAttachments: '+m.attachments.map(f=>f.name).join(', '):'')+(m.sources?.length?'\n\nSources:\n'+m.sources.map((x,i)=>`[${i+1}] ${x.title} — ${x.url}`).join('\n'):'')).join('\n\n');
   downloadBlob(new Blob([content],{type:format==='json'?'application/json':'text/plain;charset=utf-8'}),safeFilename(target.title)+'.'+format);$('exportStatus').textContent='Exported.';
 }catch(e){$('exportStatus').textContent=e.message;}finally{button.disabled=false;}};
 async function openRevisions(row){const version=sessionVersion;$('revisionList').replaceChildren();$('revisionStatus').textContent='Loading…';$('revisionDialog').showModal();try{const revisions=await api(`/api/chats/${row.id}/revisions`);if(version!==sessionVersion)return;$('revisionStatus').textContent=revisions.length?'Archived replaced turns. Download a previous version to inspect it.':'No archived revisions.';for(const r of revisions){const b=document.createElement('button');b.type='button';b.textContent=`Revision ${r.id} · ${r.created_at}`;b.onclick=async()=>{try{const data=await api(`/api/chats/${row.id}/revisions/${r.id}`);if(version===sessionVersion)downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),safeFilename(row.title)+'-revision-'+r.id+'.json');}catch(e){$('revisionStatus').textContent=e.message;}};$('revisionList').append(b);}}catch(e){$('revisionStatus').textContent=e.message;}}

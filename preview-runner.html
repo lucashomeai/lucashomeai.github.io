@@ -4,6 +4,17 @@ addEventListener('message',function receive(e){
   if(e.source!==parent||!e.data||e.data.type!=='lucas-preview'||typeof e.data.html!=='string'||e.data.html.length>10*1024*1024)return;
   removeEventListener('message',receive);
   const policy=document.querySelector('meta[http-equiv]').outerHTML;
-  document.open();document.write('<!doctype html><meta charset="utf-8">'+policy+e.data.html);document.close();
+  const token=typeof e.data.checkToken==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(e.data.checkToken)?e.data.checkToken:'fixture';
+  function diagnostics(token){
+    const issues=[];
+    function report(){parent.postMessage({type:'lucas-preview-check',token,issues:issues.slice(0,12)},'*');}
+    function add(value){value=String(value).slice(0,220);if(!issues.includes(value)&&issues.length<12){issues.push(value);report();}}
+    addEventListener('error',e=>{if(e.message)add('JavaScript: '+e.message);else if(e.target&&e.target.tagName)add('Resource failed: '+e.target.tagName);},true);
+    addEventListener('unhandledrejection',e=>add('Unhandled rejection: '+String(e.reason)));
+    addEventListener('securitypolicyviolation',e=>add('Blocked resource: '+e.violatedDirective));
+    addEventListener('load',()=>setTimeout(()=>{for(const img of document.images)if(img.complete&&!img.naturalWidth)add('Image failed to render');report();},600),{once:true});
+  }
+  const check='<script>('+diagnostics.toString()+')('+JSON.stringify(token)+');<\/script>';
+  document.open();document.write('<!doctype html><meta charset="utf-8">'+policy+check+e.data.html);document.close();
 });
 </script></body></html>

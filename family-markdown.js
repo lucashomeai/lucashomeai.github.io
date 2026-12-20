@@ -56,16 +56,29 @@ window.MathJax = {
     }
     for(const child of input.content.childNodes)visit(child,output);
     const frame=document.getElementById('previewFrame');const dialog=document.getElementById('previewDialog');if(!frame||!dialog)return;
+    previewToken=null;clearTimeout(previewTimer);previewStatus('Static preview — scripts are disabled.');
     frame.onload=null;frame.setAttribute('sandbox','');frame.removeAttribute('src');
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'; script-src \'none\'"><style>body{font-family:system-ui,sans-serif;margin:16px;overflow-wrap:anywhere}img{max-width:100%}</style>'+output.innerHTML;
     dialog.showModal();
   }
+  let previewToken=null, previewTimer=null;
+  function previewStatus(text){const el=document.getElementById('previewCheck');if(el)el.textContent=text;}
+  window.addEventListener('message',e=>{
+    const frame=document.getElementById('previewFrame'),dialog=document.getElementById('previewDialog');
+    if(!previewToken||!dialog?.open||e.source!==frame?.contentWindow||e.origin!=='null'||e.data?.type!=='lucas-preview-check'||e.data.token!==previewToken||!Array.isArray(e.data.issues))return;
+    clearTimeout(previewTimer);
+    const issues=e.data.issues.slice(0,12).filter(x=>typeof x==='string').map(x=>x.slice(0,220));
+    previewStatus(issues.length?'Preview diagnostics (advisory): '+issues.join(' · '):'Preview diagnostics (advisory): no startup errors reported. Interactions are not automatically tested.');
+  });
   function interactivePreview(html){
     if(typeof html!=='string'||html.length>10*1024*1024){alert('Preview exceeds the 10 MiB display limit. Download the project instead.');return;}
     if(!confirm('Run generated JavaScript in an isolated frame? Only run code you trust. Do not enter private information.'))return;
     const frame=document.getElementById('previewFrame'),dialog=document.getElementById('previewDialog');
     frame.setAttribute('sandbox','allow-scripts');frame.removeAttribute('srcdoc');
-    frame.onload=()=>{frame.onload=null;frame.contentWindow.postMessage({type:'lucas-preview',html},'*');};
+    previewToken=globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
+    previewStatus('Running isolated browser startup diagnostics…');
+    clearTimeout(previewTimer);previewTimer=setTimeout(()=>previewStatus('No startup report received. The project may be stalled or the browser may have blocked a resource.'),12000);
+    frame.onload=()=>{frame.onload=null;frame.contentWindow.postMessage({type:'lucas-preview',html,checkToken:previewToken},'*');};
     frame.src='./preview-runner.html';if(!dialog.open)dialog.showModal();
   }
   function projectHTML(blocks){
@@ -133,5 +146,5 @@ window.MathJax = {
   // Deferred scripts execute after the DOM is parsed.
   document.getElementById('sourceClose')?.addEventListener('click',()=>document.getElementById('sourceDialog').close());
   document.getElementById('previewClose')?.addEventListener('click',()=>document.getElementById('previewDialog').close());
-  document.getElementById('previewDialog')?.addEventListener('close',()=>{const f=document.getElementById('previewFrame');f.onload=null;f.setAttribute('sandbox','');f.removeAttribute('src');f.srcdoc='';});
+  document.getElementById('previewDialog')?.addEventListener('close',()=>{previewToken=null;clearTimeout(previewTimer);previewStatus('');const f=document.getElementById('previewFrame');f.onload=null;f.setAttribute('sandbox','');f.removeAttribute('src');f.srcdoc='';});
 })();
