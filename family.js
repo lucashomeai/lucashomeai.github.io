@@ -355,16 +355,13 @@ async function replyByVoice(session, transcript){
     if(await playElevenLabs(session,reply))return;
     if(session!==voiceSession)return;
   }
+  const spoken=speechText(reply.text);
+  if(!spoken){listen(session);return;}
   const speech=window.speechSynthesis;
   if(!speech||!window.SpeechSynthesisUtterance){
     setVoiceState('idle','Spoken replies are unavailable. The response is in the chat.');
     return;
   }
-  const spoken=reply.text
-    .replace(/^[ \t]*(?:\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*(?:\x60{3,}|~{3,})[ \t]*$|(?![\s\S]))/gm,' ')
-    .replace(/!?\[([^\]]*)\]\([^)]+\)/g,'$1')
-    .replace(/https?:\/\/\S+|[*#\x60]/g,' ').replace(/\s+/g,' ').trim().slice(0,1800);
-  if(!spoken){setVoiceState('idle','See the response in the chat. Tap to speak again.');return;}
   const utterance=new SpeechSynthesisUtterance(spoken);
   utterance.lang=session.language;
   utterance.rate=0.97;
@@ -391,6 +388,16 @@ async function replyByVoice(session, transcript){
   utterance.onerror=()=>finished(true);
   try{speech.speak(utterance);}
   catch{finished(true);}
+}
+
+function speechText(text){
+  return text
+    .replace(/^[ \t]*(?:\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*(?:\x60{3,}|~{3,})[ \t]*$|(?![\s\S]))/gm,' ')
+    .replace(/!?\[([^\]]*)\]\([^)]+\)/g,'$1')
+    .replace(/https?:\/\/\S+/g,' ')
+    .replace(/[#*0-9]\uFE0F?\u20E3|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}][\uFE0E\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D(?=[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]))?/gu,' ')
+    .replace(/[*#\x60]/g,'')
+    .replace(/\s+/g,' ').replace(/ +([,.;!?…，。！？])/g,'$1').trim().slice(0,1800);
 }
 
 async function playElevenLabs(session,reply){
