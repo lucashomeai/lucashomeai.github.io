@@ -32,7 +32,7 @@
 .generated-download-card {display:flex;gap:10px;align-items:center;text-align:left;max-width:100%;min-width:0;border:1px solid #52637f;background:#222c3d;color:inherit;border-radius:10px;padding:10px 12px;cursor:pointer;}
 .generated-download-card span {overflow-wrap:anywhere;}
 .generated-download-card small {opacity:.75;white-space:nowrap;}
-/* LucasAI 3.6.1: real file cards, source hidden until explicitly opened. */
+/* LucasAI 3.6: real file cards, source hidden until explicitly opened. */
 .generated-downloads {display:flex;flex-direction:column;align-items:stretch;gap:7px;margin:12px 0;max-width:min(100%,560px)}
 .file-card-wrap {min-width:0;max-width:100%;}
 .generated-download-card {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;max-width:100%;min-width:0;box-sizing:border-box;padding:5px 8px 5px 12px;border:1px solid #ffffff26;background:#191e28;color:inherit;border-radius:9px;cursor:default;}
