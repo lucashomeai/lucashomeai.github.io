@@ -103,3 +103,5 @@ button[id*="research" i], button[id*="research" i]:hover {
 #voiceEnd:hover{background:#ffffff16}
 @keyframes voice-pulse{50%{box-shadow:0 0 0 15px #749df230}}
 @media (prefers-reduced-motion:reduce){#voiceOrb{animation:none!important}}
+
+.voice-instructions{font-size:.84rem;color:var(--muted)}

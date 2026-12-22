@@ -176,6 +176,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeChatMenu();$('
 const MICROPHONE='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"/></svg>';
 const voiceDialog=$('voiceDialog');
 let voiceSession=null;
+const VOICE_IDLE_MS=120000;
+const VOICE_STOP_COMMAND=/^(?:(?:hey )?lucas\s*ai\s+)?(?:end voice chat|stop voice chat|termina el chat de voz|结束语音聊天)$/iu;
 $('voiceOrb').innerHTML=MICROPHONE;
 $('voiceEnd').onclick=()=>endVoice();
 voiceDialog.addEventListener('cancel',event=>{event.preventDefault();endVoice();});
@@ -205,28 +207,59 @@ function setVoiceState(state, status){
   orb.setAttribute('aria-label',state==='listening'?'Finish speaking':state==='speaking'?'Interrupt reply':'Start listening');
 }
 
-function startVoice(){
+async function startVoice(){
   if(!account||busy||loadingFiles||voiceSession)return;
-  voiceSession={recognition:null, speaking:null, pending:false, audioRequest:null,
+  voiceSession={capture:null, speaking:null, pending:false, audioRequest:null, transcriptRequest:null,
+    retryTimer:null, idleTimer:null, wakeLock:null,
+    transcriptionLanguage:['en','es','zh'].includes(window.lucasLanguage)?window.lucasLanguage:'auto',
     cloudVoice:account.role==='admin'&&account.username.toLowerCase()==='lucas'&&!$('privateWeb').checked,
     language:{en:'en-US',es:'es-ES',zh:'zh-CN'}[window.lucasLanguage]||navigator.language||'en-US',
     localOnly:$('privateWeb').checked};
   $('voiceTranscript').textContent='';
-  $('voicePrivacy').textContent=voiceSession.localOnly
-    ?'Private Web is on. Voice requires on-device speech support.'
-    :voiceSession.cloudVoice
-      ?'ElevenLabs receives reply text for playback. Your browser may transcribe speech online.'
-      :'Your browser may process speech online. The transcript is saved in this chat.';
+  $('voicePrivacy').textContent=voiceSession.cloudVoice
+    ?'LucasAI transcribes audio on your server. ElevenLabs receives reply text.'
+    :'LucasAI transcribes audio on your server. The transcript is saved in this chat.';
   voiceDialog.showModal();
   window.speechSynthesis?.getVoices();
-  listen(voiceSession);
+  const session=voiceSession;
+  setVoiceState('starting','Opening microphone…');
+  try{
+    const capture=await window.lucasOpenMicrophone(
+      pcm=>void transcribeVoiceTurn(session,pcm),
+      ()=>{if(session===voiceSession)setVoiceState('listening','Listening to your turn…');},
+      ()=>{
+        if(session!==voiceSession)return;
+        endVoice();
+        $('status').textContent='Microphone disconnected.';
+      }
+    );
+    if(session!==voiceSession){capture.close();return;}
+    session.capture=capture;
+    listen(session);
+    if(navigator.wakeLock){
+      navigator.wakeLock.request('screen').then(lock=>{
+        if(session===voiceSession)session.wakeLock=lock;
+        else void lock.release();
+      }).catch(()=>{});
+    }
+  }catch(error){
+    if(session!==voiceSession)return;
+    const message=error.name==='NotAllowedError'?'Microphone access was denied. Check your site permissions.'
+      :error.name==='NotFoundError'?'No microphone is available.'
+      :'Could not start the microphone. Use a supported browser on HTTPS or localhost.';
+    setVoiceState('unavailable',message);
+  }
 }
 
 function endVoice(){
   const session=voiceSession;
   if(!session)return;
   voiceSession=null;
-  if(session.recognition)session.recognition.abort();
+  clearTimeout(session.retryTimer);
+  clearTimeout(session.idleTimer);
+  if(session.wakeLock)void session.wakeLock.release();
+  session.transcriptRequest?.abort();
+  session.capture?.close();
   session.audioRequest?.abort();
   session.speaking?.cancel();
   if(session.pending)void stopReply();
@@ -237,9 +270,8 @@ function endVoice(){
 $('voiceOrb').onclick=()=>{
   const session=voiceSession;
   if(!session)return;
-  if(session.recognition){
-    setVoiceState('waiting','Transcribing…');
-    session.recognition.stop();
+  if(voiceDialog.dataset.state==='listening'){
+    session.capture?.finish();
     return;
   }
   if(session.speaking){
@@ -247,71 +279,79 @@ $('voiceOrb').onclick=()=>{
     session.speaking=null;
     playback.cancel();
   }
+  clearTimeout(session.retryTimer);
+  session.retryTimer=null;
   listen(session);
 };
 
+function stopVoiceIdleTimer(session){
+  clearTimeout(session.idleTimer);
+  session.idleTimer=null;
+}
+
 function listen(session){
-  if(session!==voiceSession||session.recognition||session.pending)return;
-  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!Recognition||!window.isSecureContext){
-    setVoiceState('unavailable','Microphone transcription requires a supported browser on HTTPS or localhost.');
-    return;
+  if(session!==voiceSession||!session.capture||session.pending||session.speaking||session.transcriptRequest)return;
+  if(session.idleTimer===null){
+    session.idleTimer=setTimeout(()=>{
+      if(session===voiceSession){
+        endVoice();
+        $('status').textContent='Voice chat ended after silence.';
+      }
+    },VOICE_IDLE_MS);
   }
-  const recognition=new Recognition();
-  if(session.localOnly&&!('processLocally' in recognition)){
-    setVoiceState('unavailable','This browser does not support on-device transcription.');
-    return;
-  }
-  if(session.localOnly)recognition.processLocally=true;
-  recognition.lang=session.language;
-  recognition.continuous=false;
-  recognition.interimResults=true;
-  session.recognition=recognition;
   $('voiceTranscript').textContent='';
-  let transcript='';
-  let error='';
-  recognition.onstart=()=>{
-    if(session===voiceSession)setVoiceState('listening','Listening…');
-  };
-  recognition.onresult=event=>{
-    if(session!==voiceSession)return;
-    const results=Array.from(event.results);
-    $('voiceTranscript').textContent=results.map(r=>r[0].transcript).join(' ').trim();
-    transcript=results.filter(r=>r.isFinal).map(r=>r[0].transcript).join(' ').trim();
-  };
-  recognition.onerror=event=>{
-    error={
-      'not-allowed':'Microphone access was denied. Check your site permissions.',
-      'service-not-allowed':'The browser blocked its speech service.',
-      'audio-capture':'No microphone is available.',
-      'language-not-supported':'Speech recognition for this language is unavailable. For private voice, install the browser’s language pack.',
-      network:'The browser’s speech service is unavailable.',
-      'no-speech':'No speech heard. Tap to try again.'
-    }[event.error]||'Could not transcribe speech. Tap to try again.';
-    if(session===voiceSession)setVoiceState('waiting',error);
-  };
-  recognition.onend=()=>{
-    session.recognition=null;
-    if(session!==voiceSession)return;
-    if(error||!transcript)setVoiceState('idle',error||'No speech heard. Tap to try again.');
-    else void replyByVoice(session,transcript);
-  };
-  setVoiceState('starting','Opening microphone…');
-  try{recognition.start();}
-  catch{session.recognition=null;setVoiceState('idle','Could not open the microphone. Tap to try again.');}
+  setVoiceState('listening','Listening…');
+  session.capture.begin();
+}
+
+async function transcribeVoiceTurn(session,pcm){
+  if(session!==voiceSession||session.transcriptRequest||session.speaking||session.pending)return;
+  stopVoiceIdleTimer(session);
+  session.capture.pause();
+  const controller=new AbortController();
+  session.transcriptRequest=controller;
+  setVoiceState('waiting','Transcribing on LucasAI…');
+  let transcript;
+  try{
+    const opts=requestOpts('POST');
+    opts.headers['Content-Type']='application/octet-stream';
+    const url=base+'/api/voice/transcribe?language='+session.transcriptionLanguage;
+    const response=await fetch(url,{...opts,body:pcm,signal:controller.signal});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.detail||'Local transcription failed.');
+    transcript=typeof result.text==='string'?result.text.trim():'';
+  }catch(error){
+    if(session===voiceSession)setVoiceState('idle',error.message||'Local transcription failed.');
+    return;
+  }finally{
+    if(session.transcriptRequest===controller)session.transcriptRequest=null;
+  }
+  if(session!==voiceSession)return;
+  if(!transcript){listen(session);return;}
+  $('voiceTranscript').textContent=transcript;
+  if(VOICE_STOP_COMMAND.test(transcript.replace(/[,!.?。！？]+/g,' ').replace(/\s+/g,' ').trim())){
+    endVoice();
+    $('status').textContent='Voice chat ended.';
+    return;
+  }
+  await replyByVoice(session,transcript);
 }
 
 async function replyByVoice(session, transcript){
   session.pending=true;
   setVoiceState('thinking','Thinking…');
   let reply;
-  try{reply=await sendTurn(transcript,[]);
+  try{reply=await sendTurn(transcript,[],null,[],true);
   }catch{
     reply=null;}
   finally{session.pending=false;}
   if(session!==voiceSession)return;
-  if(!reply){setVoiceState('idle','No reply to read aloud. Check the chat or tap to try again.');return;}
-  if(session.cloudVoice&&reply.messageId){
+  if(!reply){
+    setVoiceState('waiting','No reply received. Listening again shortly…');
+    session.retryTimer=setTimeout(()=>{session.retryTimer=null;listen(session);},1200);
+    return;
+  }
+  if(session.cloudVoice&&!session.cloudBlocked&&reply.messageId){
     if(await playElevenLabs(session,reply))return;
     if(session!==voiceSession)return;
   }
@@ -340,7 +380,7 @@ async function replyByVoice(session, transcript){
   }
   const playback={cancel:()=>speech.cancel()};
   session.speaking=playback;
-  setVoiceState('speaking','Speaking…');
+  setVoiceState('speaking',session.cloudVoice?'Speaking with browser voice…':'Speaking…');
   const finished=error=>{
     if(session!==voiceSession||session.speaking!==playback)return;
     session.speaking=null;
@@ -361,32 +401,23 @@ async function playElevenLabs(session,reply){
   try{
     const url=base+'/api/chats/'+reply.chatId+'/messages/'+reply.messageId+'/speech';
     const response=await fetch(url,{...requestOpts('POST'),signal:request.signal});
+    if(response.status===402){
+      session.cloudBlocked=true;
+      $('voicePrivacy').textContent='The ElevenLabs plan does not allow the selected voice. Using browser playback.';
+    }
     if(!response.ok||!response.headers.get('content-type')?.startsWith('audio/mpeg'))return false;
-    const audioData=await response.blob();
+    const bytes=await response.arrayBuffer();
     if(session!==voiceSession)return true;
-    const audioURL=URL.createObjectURL(audioData);
-    const audio=new Audio(audioURL);
-    playback={cancel(){
-      audio.onended=audio.onerror=null;
-      audio.pause();
-      audio.removeAttribute('src');
-      URL.revokeObjectURL(audioURL);
-    }};
+    let player;
+    playback={cancel(){player?.cancel();}};
     session.speaking=playback;
-    audio.onended=()=>{
+    player=await session.capture.play(bytes,()=>{
       if(session.speaking!==playback)return;
       session.speaking=null;
-      playback.cancel();
       if(session===voiceSession)listen(session);
-    };
-    await audio.play();
-    if(session===voiceSession&&session.speaking===playback)setVoiceState('speaking','Speaking with ElevenLabs…');
-    audio.onerror=()=>{
-      if(session.speaking!==playback)return;
-      session.speaking=null;
-      playback.cancel();
-      if(session===voiceSession)setVoiceState('idle','Playback stopped. Tap to speak again.');
-    };
+    });
+    if(session!==voiceSession||session.speaking!==playback)player.cancel();
+    else setVoiceState('speaking','Speaking with ElevenLabs…');
     return true;
   }catch{
     if(playback&&session.speaking===playback){
@@ -416,7 +447,7 @@ function writer(target,thinking){let pending='',pendingReason='',raf=null,reason
   function schedule(){if(raf===null)raf=requestAnimationFrame(step);}
   return {status(text){const r=reasonPanel();r.progress.textContent=text;},add(text){pending+=text;schedule();},think(text){pendingReason+=text;schedule();},finish(stopped,sources){if(raf!==null)cancelAnimationFrame(raf);raf=null;target.node.appendData(pending);target.setSources(sources);target.render(true);if(pendingReason)reasonPanel().node.appendData(pendingReason);pending='';pendingReason='';dot.remove();if(reason){reason.details.classList.remove('active');reason.summary.textContent=stopped?'Thinking stopped':'Thinking process';if(!reason.node.data&&!reason.progress.textContent)reason.details.remove();else reason.details.open=false;}const panel=sourcesPanel(sources);if(panel)target.row.insertBefore(panel,target.actions);target.actions.hidden=!target.node.data;scroll();}};
 }
-async function sendTurn(text,files,revision=null,chosenLibrary=[]){
+async function sendTurn(text,files,revision=null,chosenLibrary=[],voice=false){
   if(!account||busy||loadingFiles)return;
   if(!text&&!files.length&&!chosenLibrary.length&&revision===null)return;
   if(revision!==null&&!chatId)return;
@@ -430,6 +461,7 @@ async function sendTurn(text,files,revision=null,chosenLibrary=[]){
     if(revision===null){message('user',text,[],[...files.map(f=>({name:f.name,kind:f.kind,data:f.preview})),...chosenLibrary.map(f=>({name:f.name,kind:'document'}))]);clearFiles();$('input').value='';}
     out=message('assistant','');view=writer(out,selectedMode!=='instant');scroll(true);
     const payload={text,language:window.lucasLanguage||"auto",mode:selectedMode,web:selectedWeb,auto_web:selectedAuto,research:selectedResearch,attachments:files.map(f=>({name:f.name,data:f.data})),library_ids:chosenLibrary.map(f=>f.id)};
+    if(voice)payload.voice=true;
     if(revision!==null)payload.replace_from=revision;
     if(revision===null&&imagePoint){payload.image_point=imagePoint;imagePoint=null;}
     payload.private_web=$("privateWeb").checked||!(selectedAuto||selectedWeb);

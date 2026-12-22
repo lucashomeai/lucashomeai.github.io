@@ -1,7 +1,7 @@
 /* Offline static shell only; API responses and user data never enter this cache. */
 'use strict';
-const CACHE='lucas36-shell-5';
-const ASSETS=['./','./index.html','./style.css?v=lucas36-5','./family.css?v=lucas36-5','./family-markdown.css?v=lucas36-5','./projects.css?v=lucas36-5','./family.js?v=lucas36-5','./projects.js?v=lucas36-5','./family-markdown.js?v=lucas36-5','./vendor/marked.js?v=lucas36-5','./vendor/highlight.min.js?v=lucas36-5','./vendor/tex-svg.js?v=lucas36-5','./config.js?v=2','./language.js?v=lucas36-5','./preview-runner.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='lucas36-shell-7';
+const ASSETS=['./','./index.html','./style.css?v=lucas36-7','./family.css?v=lucas36-7','./family-markdown.css?v=lucas36-7','./projects.css?v=lucas36-7','./family.js?v=lucas36-7','./voice-capture.js?v=lucas36-7','./voice-worklet.js','./projects.js?v=lucas36-7','./family-markdown.js?v=lucas36-7','./vendor/marked.js?v=lucas36-7','./vendor/highlight.min.js?v=lucas36-7','./vendor/tex-svg.js?v=lucas36-7','./config.js?v=2','./language.js?v=lucas36-7','./preview-runner.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const allowed=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS);await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(/^lucas(?:35|36)-shell-/.test(k)&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
