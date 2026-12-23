@@ -207,17 +207,25 @@ function setVoiceState(state, status){
   orb.setAttribute('aria-label',state==='listening'?'Finish speaking':state==='speaking'?'Interrupt reply':'Start listening');
 }
 
+const voiceLanguages={en:'en-US',es:'es-ES',zh:'zh-CN'};
+const fixedVoiceLanguages=Object.keys(voiceLanguages);
+function initialVoiceLanguage(){
+  if(fixedVoiceLanguages.includes(window.lucasLanguage))return window.lucasLanguage;
+  const device=(navigator.language||'en').split('-')[0].toLowerCase();
+  return fixedVoiceLanguages.includes(device)?device:'en';
+}
+
 async function startVoice(){
   if(!account||busy||loadingFiles||voiceSession)return;
   voiceSession={capture:null, speaking:null, pending:false, audioRequest:null, transcriptRequest:null,
     retryTimer:null, idleTimer:null, wakeLock:null,
-    transcriptionLanguage:['en','es','zh'].includes(window.lucasLanguage)?window.lucasLanguage:'auto',
     cloudVoice:account.role==='admin'&&account.username.toLowerCase()==='lucas'&&!$('privateWeb').checked,
-    language:{en:'en-US',es:'es-ES',zh:'zh-CN'}[window.lucasLanguage]||navigator.language||'en-US',
+    language:voiceLanguages[initialVoiceLanguage()],
     localOnly:$('privateWeb').checked};
   $('voiceTranscript').textContent='';
+  $('voiceProvider').textContent='';
   $('voicePrivacy').textContent=voiceSession.cloudVoice
-    ?'LucasAI transcribes audio on your server. ElevenLabs receives reply text.'
+    ?'When configured, OpenAI receives audio for transcription and ElevenLabs receives reply text for playback.'
     :'LucasAI transcribes audio on your server. The transcript is saved in this chat.';
   voiceDialog.showModal();
   window.speechSynthesis?.getVoices();
@@ -289,7 +297,7 @@ function stopVoiceIdleTimer(session){
   session.idleTimer=null;
 }
 
-function listen(session){
+function listen(session,status='Listening…'){
   if(session!==voiceSession||!session.capture||session.pending||session.speaking||session.transcriptRequest)return;
   if(session.idleTimer===null){
     session.idleTimer=setTimeout(()=>{
@@ -300,7 +308,7 @@ function listen(session){
     },VOICE_IDLE_MS);
   }
   $('voiceTranscript').textContent='';
-  setVoiceState('listening','Listening…');
+  setVoiceState('listening',status);
   session.capture.begin();
 }
 
@@ -315,10 +323,22 @@ async function transcribeVoiceTurn(session,pcm){
   try{
     const opts=requestOpts('POST');
     opts.headers['Content-Type']='application/octet-stream';
-    const url=base+'/api/voice/transcribe?language='+session.transcriptionLanguage;
+    const language=$('voiceLanguage').value;
+    session.language=voiceLanguages[language]||voiceLanguages[initialVoiceLanguage()];
+    const url=base+'/api/voice/transcribe?language='+language+(session.cloudVoice?'&cloud=true':'');
     const response=await fetch(url,{...opts,body:pcm,signal:controller.signal});
     const result=await response.json();
-    if(!response.ok)throw new Error(result.detail||'Local transcription failed.');
+    if(!response.ok)throw new Error(result.detail||'Transcription failed.');
+    const fallbackLabel={
+      quota:'OpenAI credits or billing access exhausted',
+      rate_limit:'OpenAI rate limit',
+      authentication:'OpenAI key rejected',
+      unconfigured:'OpenAI key not configured',
+      unavailable:'OpenAI unavailable'
+    }[result.fallback];
+    $('voiceProvider').textContent=result.provider==='openai'?'OpenAI GPT-Live-Transcribe'
+      :result.provider==='local'?'Local Whisper'+(fallbackLabel?' · '+fallbackLabel:'')
+      :'';
     transcript=typeof result.text==='string'?result.text.trim():'';
   }catch(error){
     if(session===voiceSession)setVoiceState('idle',error.message||'Local transcription failed.');
@@ -327,7 +347,7 @@ async function transcribeVoiceTurn(session,pcm){
     if(session.transcriptRequest===controller)session.transcriptRequest=null;
   }
   if(session!==voiceSession)return;
-  if(!transcript){listen(session);return;}
+  if(!transcript){listen(session,'Didn’t catch clear speech. Listening…');return;}
   $('voiceTranscript').textContent=transcript;
   if(VOICE_STOP_COMMAND.test(transcript.replace(/[,!.?。！？]+/g,' ').replace(/\s+/g,' ').trim())){
     endVoice();

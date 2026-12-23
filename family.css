@@ -105,3 +105,9 @@ button[id*="research" i], button[id*="research" i]:hover {
 @media (prefers-reduced-motion:reduce){#voiceOrb{animation:none!important}}
 
 .voice-instructions{font-size:.84rem;color:var(--muted)}
+
+.voice-language{display:flex;align-items:center;gap:8px;font-size:.84rem;color:var(--muted)}
+#voiceLanguage{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+
+#voiceProvider{font-size:.84rem;color:var(--muted)}
+#voiceProvider:empty{display:none}
