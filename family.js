@@ -49,7 +49,6 @@ async function api(path,method='GET',body){
   return data;
 }
 function showAccount(user){
-  endVoice();
   leaveImages();$('imagesNav').hidden=!user;if($('imageViewer').open)$('imageViewer').close();$('privateWeb').checked=false;if(user){try{$('privateWeb').checked=localStorage.getItem('lucasai.privateWeb.'+user.username.toLowerCase())==='on';}catch{}}
   account=user; sessionVersion++; pending=null; chatId=null; currentMessages=[];librarySelection=[];autoWeb=true;if(user){try{autoWeb=localStorage.getItem('lucasai.autoWeb.'+user.username.toLowerCase())!=='off';}catch{}}$('autoWeb').checked=autoWeb; if(!user)token=null; $('messages').replaceChildren(); $('chats').replaceChildren(); document.body.classList.add('empty');
   document.body.classList.toggle('guest',!user);
@@ -172,299 +171,14 @@ $('mode').onclick=()=>{if(busy)return;$('menu').hidden=!$('menu').hidden;$('mode
 $('webMode').onclick=()=>{if(busy||!account)return;webEnabled=!webEnabled;$('webMode').setAttribute('aria-pressed',String(webEnabled));};
 document.addEventListener('click',e=>{if(chatMenu&&!chatMenu.contains(e.target)&&!e.target.closest('.more'))closeChatMenu();if(!$('modeWrap').contains(e.target)){$('menu').hidden=true;$('mode').setAttribute('aria-expanded','false');}if(!$('contextWrap').contains(e.target)){$('contextPopup').hidden=true;$('contextToggle').setAttribute('aria-expanded','false');}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeChatMenu();$('menu').hidden=true;$('mode').setAttribute('aria-expanded','false');$('contextPopup').hidden=true;$('contextToggle').setAttribute('aria-expanded','false');}});
-
-const MICROPHONE='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"/></svg>';
-const voiceDialog=$('voiceDialog');
-let voiceSession=null;
-const VOICE_IDLE_MS=120000;
-const VOICE_STOP_COMMAND=/^(?:(?:hey )?lucas\s*ai\s+)?(?:end voice chat|stop voice chat|termina el chat de voz|结束语音聊天)$/iu;
-$('voiceOrb').innerHTML=MICROPHONE;
-$('voiceEnd').onclick=()=>endVoice();
-voiceDialog.addEventListener('cancel',event=>{event.preventDefault();endVoice();});
-window.addEventListener('pagehide',()=>endVoice());
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&voiceSession)endVoice();
-});
-
-function hasDraft(){
-  return Boolean($('input').value.trim()||selectedFiles.length||librarySelection.length);
-}
 function updateSendButton(){
   const button=$('send');
-  const mic=!busy&&!hasDraft();
-  button.dataset.action=busy?'stop':mic?'voice':'send';
-  button.innerHTML=busy?STOP:mic?MICROPHONE:SEND;
-  button.title=busy?'Stop generating':mic?'Start voice chat':'Send message';
-  button.setAttribute('aria-label',button.title);
-  button.disabled=!account||(busy&&Boolean(generation?.stop));
+  button.disabled=!account||(busy?Boolean(generation?.stop):!($('input').value.trim()||selectedFiles.length||librarySelection.length));
 }
-
-function setVoiceState(state, status){
-  const orb=$('voiceOrb');
-  voiceDialog.dataset.state=state;
-  $('voiceStatus').textContent=status;
-  orb.disabled=['starting','waiting','thinking','unavailable'].includes(state);
-  orb.setAttribute('aria-label',state==='listening'?'Finish speaking':state==='speaking'?'Interrupt reply':'Start listening');
-}
-
-const voiceLanguages={en:'en-US',es:'es-ES',zh:'zh-CN'};
-const fixedVoiceLanguages=Object.keys(voiceLanguages);
-function initialVoiceLanguage(){
-  if(fixedVoiceLanguages.includes(window.lucasLanguage))return window.lucasLanguage;
-  const device=(navigator.language||'en').split('-')[0].toLowerCase();
-  return fixedVoiceLanguages.includes(device)?device:'en';
-}
-
-async function startVoice(){
-  if(!account||busy||loadingFiles||voiceSession)return;
-  voiceSession={capture:null, speaking:null, pending:false, audioRequest:null, transcriptRequest:null,
-    retryTimer:null, idleTimer:null, wakeLock:null,
-    cloudVoice:account.role==='admin'&&account.username.toLowerCase()==='lucas'&&!$('privateWeb').checked,
-    language:voiceLanguages[initialVoiceLanguage()],
-    localOnly:$('privateWeb').checked};
-  $('voiceTranscript').textContent='';
-  $('voiceProvider').textContent='';
-  $('voicePrivacy').textContent=voiceSession.cloudVoice
-    ?'When configured, OpenAI receives audio for transcription and ElevenLabs receives reply text for playback.'
-    :'LucasAI transcribes audio on your server. The transcript is saved in this chat.';
-  voiceDialog.showModal();
-  window.speechSynthesis?.getVoices();
-  const session=voiceSession;
-  setVoiceState('starting','Opening microphone…');
-  try{
-    const capture=await window.lucasOpenMicrophone(
-      pcm=>void transcribeVoiceTurn(session,pcm),
-      ()=>{if(session===voiceSession)setVoiceState('listening','Listening to your turn…');},
-      ()=>{
-        if(session!==voiceSession)return;
-        endVoice();
-        $('status').textContent='Microphone disconnected.';
-      }
-    );
-    if(session!==voiceSession){capture.close();return;}
-    session.capture=capture;
-    listen(session);
-    if(navigator.wakeLock){
-      navigator.wakeLock.request('screen').then(lock=>{
-        if(session===voiceSession)session.wakeLock=lock;
-        else void lock.release();
-      }).catch(()=>{});
-    }
-  }catch(error){
-    if(session!==voiceSession)return;
-    const message=error.name==='NotAllowedError'?'Microphone access was denied. Check your site permissions.'
-      :error.name==='NotFoundError'?'No microphone is available.'
-      :'Could not start the microphone. Use a supported browser on HTTPS or localhost.';
-    setVoiceState('unavailable',message);
-  }
-}
-
-function endVoice(){
-  const session=voiceSession;
-  if(!session)return;
-  voiceSession=null;
-  clearTimeout(session.retryTimer);
-  clearTimeout(session.idleTimer);
-  if(session.wakeLock)void session.wakeLock.release();
-  session.transcriptRequest?.abort();
-  session.capture?.close();
-  session.audioRequest?.abort();
-  session.speaking?.cancel();
-  if(session.pending)void stopReply();
-  if(voiceDialog.open)voiceDialog.close();
-  $('voiceTranscript').textContent='';
-}
-
-$('voiceOrb').onclick=()=>{
-  const session=voiceSession;
-  if(!session)return;
-  if(voiceDialog.dataset.state==='listening'){
-    session.capture?.finish();
-    return;
-  }
-  if(session.speaking){
-    const playback=session.speaking;
-    session.speaking=null;
-    playback.cancel();
-  }
-  clearTimeout(session.retryTimer);
-  session.retryTimer=null;
-  listen(session);
-};
-
-function stopVoiceIdleTimer(session){
-  clearTimeout(session.idleTimer);
-  session.idleTimer=null;
-}
-
-function listen(session,status='Listening…'){
-  if(session!==voiceSession||!session.capture||session.pending||session.speaking||session.transcriptRequest)return;
-  if(session.idleTimer===null){
-    session.idleTimer=setTimeout(()=>{
-      if(session===voiceSession){
-        endVoice();
-        $('status').textContent='Voice chat ended after silence.';
-      }
-    },VOICE_IDLE_MS);
-  }
-  $('voiceTranscript').textContent='';
-  setVoiceState('listening',status);
-  session.capture.begin();
-}
-
-async function transcribeVoiceTurn(session,pcm){
-  if(session!==voiceSession||session.transcriptRequest||session.speaking||session.pending)return;
-  stopVoiceIdleTimer(session);
-  session.capture.pause();
-  const controller=new AbortController();
-  session.transcriptRequest=controller;
-  setVoiceState('waiting','Transcribing on LucasAI…');
-  let transcript;
-  try{
-    const opts=requestOpts('POST');
-    opts.headers['Content-Type']='application/octet-stream';
-    const language=$('voiceLanguage').value;
-    session.language=voiceLanguages[language]||voiceLanguages[initialVoiceLanguage()];
-    const url=base+'/api/voice/transcribe?language='+language+(session.cloudVoice?'&cloud=true':'');
-    const response=await fetch(url,{...opts,body:pcm,signal:controller.signal});
-    const result=await response.json();
-    if(!response.ok)throw new Error(result.detail||'Transcription failed.');
-    const fallbackLabel={
-      quota:'OpenAI credits or billing access exhausted',
-      rate_limit:'OpenAI rate limit',
-      authentication:'OpenAI key rejected',
-      unconfigured:'OpenAI key not configured',
-      unavailable:'OpenAI unavailable'
-    }[result.fallback];
-    $('voiceProvider').textContent=result.provider==='openai'?'OpenAI GPT-Live-Transcribe'
-      :result.provider==='local'?'Local Whisper'+(fallbackLabel?' · '+fallbackLabel:'')
-      :'';
-    transcript=typeof result.text==='string'?result.text.trim():'';
-  }catch(error){
-    if(session===voiceSession)setVoiceState('idle',error.message||'Local transcription failed.');
-    return;
-  }finally{
-    if(session.transcriptRequest===controller)session.transcriptRequest=null;
-  }
-  if(session!==voiceSession)return;
-  if(!transcript){listen(session,'Didn’t catch clear speech. Listening…');return;}
-  $('voiceTranscript').textContent=transcript;
-  if(VOICE_STOP_COMMAND.test(transcript.replace(/[,!.?。！？]+/g,' ').replace(/\s+/g,' ').trim())){
-    endVoice();
-    $('status').textContent='Voice chat ended.';
-    return;
-  }
-  await replyByVoice(session,transcript);
-}
-
-async function replyByVoice(session, transcript){
-  session.pending=true;
-  setVoiceState('thinking','Thinking…');
-  let reply;
-  try{reply=await sendTurn(transcript,[],null,[],true);
-  }catch{
-    reply=null;}
-  finally{session.pending=false;}
-  if(session!==voiceSession)return;
-  if(!reply){
-    setVoiceState('waiting','No reply received. Listening again shortly…');
-    session.retryTimer=setTimeout(()=>{session.retryTimer=null;listen(session);},1200);
-    return;
-  }
-  if(session.cloudVoice&&!session.cloudBlocked&&reply.messageId){
-    if(await playElevenLabs(session,reply))return;
-    if(session!==voiceSession)return;
-  }
-  const spoken=speechText(reply.text);
-  if(!spoken){listen(session);return;}
-  const speech=window.speechSynthesis;
-  if(!speech||!window.SpeechSynthesisUtterance){
-    setVoiceState('idle','Spoken replies are unavailable. The response is in the chat.');
-    return;
-  }
-  const utterance=new SpeechSynthesisUtterance(spoken);
-  utterance.lang=session.language;
-  utterance.rate=0.97;
-  const language=session.language.toLowerCase().split('-')[0];
-  const voices=speech.getVoices().filter(v=>v.lang.toLowerCase().split('-')[0]===language&&(!session.localOnly||v.localService));
-  const voice=voices.find(v=>/natural|neural|premium|enhanced/i.test(v.name))
-    ||voices.find(v=>v.lang.toLowerCase()===session.language.toLowerCase())
-    ||voices[0];
-  if(voice)utterance.voice=voice;
-  else if(session.localOnly){
-    setVoiceState('idle','No on-device voice for this language. The reply is in the chat.');
-    return;
-  }
-  const playback={cancel:()=>speech.cancel()};
-  session.speaking=playback;
-  setVoiceState('speaking',session.cloudVoice?'Speaking with browser voice…':'Speaking…');
-  const finished=error=>{
-    if(session!==voiceSession||session.speaking!==playback)return;
-    session.speaking=null;
-    if(error)setVoiceState('idle','Could not play the reply. Tap to speak again.');
-    else listen(session);
-  };
-  utterance.onend=()=>finished(false);
-  utterance.onerror=()=>finished(true);
-  try{speech.speak(utterance);}
-  catch{finished(true);}
-}
-
-function speechText(text){
-  return text
-    .replace(/^[ \t]*(?:\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*(?:\x60{3,}|~{3,})[ \t]*$|(?![\s\S]))/gm,' ')
-    .replace(/!?\[([^\]]*)\]\([^)]+\)/g,'$1')
-    .replace(/https?:\/\/\S+/g,' ')
-    .replace(/[#*0-9]\uFE0F?\u20E3|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}][\uFE0E\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D(?=[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]))?/gu,' ')
-    .replace(/[*#\x60]/g,'')
-    .replace(/\s+/g,' ').replace(/ +([,.;!?…，。！？])/g,'$1').trim().slice(0,1800);
-}
-
-async function playElevenLabs(session,reply){
-  const request=new AbortController();
-  session.audioRequest=request;
-  setVoiceState('waiting','Preparing ElevenLabs voice…');
-  let playback;
-  try{
-    const url=base+'/api/chats/'+reply.chatId+'/messages/'+reply.messageId+'/speech';
-    const response=await fetch(url,{...requestOpts('POST'),signal:request.signal});
-    if(response.status===402){
-      session.cloudBlocked=true;
-      $('voicePrivacy').textContent='The ElevenLabs plan does not allow the selected voice. Using browser playback.';
-    }
-    if(!response.ok||!response.headers.get('content-type')?.startsWith('audio/mpeg'))return false;
-    const bytes=await response.arrayBuffer();
-    if(session!==voiceSession)return true;
-    let player;
-    playback={cancel(){player?.cancel();}};
-    session.speaking=playback;
-    player=await session.capture.play(bytes,()=>{
-      if(session.speaking!==playback)return;
-      session.speaking=null;
-      if(session===voiceSession)listen(session);
-    });
-    if(session!==voiceSession||session.speaking!==playback)player.cancel();
-    else setVoiceState('speaking','Speaking with ElevenLabs…');
-    return true;
-  }catch{
-    if(playback&&session.speaking===playback){
-      session.speaking=null;
-      playback.cancel();
-    }
-    return session!==voiceSession;
-  }finally{
-    if(session.audioRequest===request)session.audioRequest=null;
-  }
-}
-
-function setBusy(on){busy=on;updateSendButton();$('mode').disabled=on;$('attach').disabled=on||!account;$('libraryButton').disabled=on||!account;renderFiles();$('webMode').disabled=on||!account;$('new').disabled=on||!account;$('logoutButton').disabled=on;$('chatSearch').disabled=on||!account;$('menu').hidden=true;$('mode').setAttribute('aria-expanded','false');closeChatMenu();window.workspaceBusy?.(on);}
-async function stopReply(){const g=generation;if(!g||g.stop)return;g.stop=true;$('send').disabled=true;$('status').textContent='Stopping…';if(g.id){try{await api(`/api/chats/${g.id}/stop`,'POST');}catch(e){$('status').textContent=e.message;$('send').disabled=false;g.stop=false;}}}
-$('send').onclick=e=>{
-  if(busy){e.preventDefault();stopReply();}
-  else if(!hasDraft()){e.preventDefault();startVoice();}
-};
 $('input').addEventListener('input',updateSendButton);
-
+function setBusy(on){busy=on;$('send').innerHTML=on?STOP:SEND;$('send').title=on?'Stop generating':'Send message';$('send').setAttribute('aria-label',$('send').title);updateSendButton();$('mode').disabled=on;$('attach').disabled=on||!account;$('libraryButton').disabled=on||!account;renderFiles();$('webMode').disabled=on||!account;$('new').disabled=on||!account;$('logoutButton').disabled=on;$('chatSearch').disabled=on||!account;$('menu').hidden=true;$('mode').setAttribute('aria-expanded','false');closeChatMenu();window.workspaceBusy?.(on);}
+async function stopReply(){const g=generation;if(!g||g.stop)return;g.stop=true;$('send').disabled=true;$('status').textContent='Stopping…';if(g.id){try{await api(`/api/chats/${g.id}/stop`,'POST');}catch(e){$('status').textContent=e.message;$('send').disabled=false;g.stop=false;}}}
+$('send').onclick=e=>{if(busy){e.preventDefault();stopReply();}};
 function writer(target,thinking){let pending='',pendingReason='',raf=null,reason=null,dot=document.createElement('span');dot.className='stream-dot';target.body.append(dot);target.actions.hidden=true;
   function reasonPanel(){if(reason)return reason;const details=document.createElement('details');details.className='reasoning active';details.open=true;const summary=document.createElement('summary');summary.textContent='Thinking…';const progress=document.createElement('div');progress.className='reason-progress';const pre=document.createElement('pre');const node=document.createTextNode('');pre.append(node);details.append(summary,progress,pre);target.row.insertBefore(details,target.body);reason={details,summary,progress,pre,node};return reason;}
   if(thinking){reasonPanel();}
@@ -474,7 +188,7 @@ function writer(target,thinking){let pending='',pendingReason='',raf=null,reason
   function schedule(){if(raf===null)raf=requestAnimationFrame(step);}
   return {status(text){const r=reasonPanel();r.progress.textContent=text;},add(text){pending+=text;schedule();},think(text){pendingReason+=text;schedule();},finish(stopped,sources){if(raf!==null)cancelAnimationFrame(raf);raf=null;target.node.appendData(pending);target.setSources(sources);target.render(true);if(pendingReason)reasonPanel().node.appendData(pendingReason);pending='';pendingReason='';dot.remove();if(reason){reason.details.classList.remove('active');reason.summary.textContent=stopped?'Thinking stopped':'Thinking process';if(!reason.node.data&&!reason.progress.textContent)reason.details.remove();else reason.details.open=false;}const panel=sourcesPanel(sources);if(panel)target.row.insertBefore(panel,target.actions);target.actions.hidden=!target.node.data;scroll();}};
 }
-async function sendTurn(text,files,revision=null,chosenLibrary=[],voice=false){
+async function sendTurn(text,files,revision=null,chosenLibrary=[]){
   if(!account||busy||loadingFiles)return;
   if(!text&&!files.length&&!chosenLibrary.length&&revision===null)return;
   if(revision!==null&&!chatId)return;
@@ -488,7 +202,6 @@ async function sendTurn(text,files,revision=null,chosenLibrary=[],voice=false){
     if(revision===null){message('user',text,[],[...files.map(f=>({name:f.name,kind:f.kind,data:f.preview})),...chosenLibrary.map(f=>({name:f.name,kind:'document'}))]);clearFiles();$('input').value='';}
     out=message('assistant','');view=writer(out,selectedMode!=='instant');scroll(true);
     const payload={text,language:window.lucasLanguage||"auto",mode:selectedMode,web:selectedWeb,auto_web:selectedAuto,research:selectedResearch,attachments:files.map(f=>({name:f.name,data:f.data})),library_ids:chosenLibrary.map(f=>f.id)};
-    if(voice)payload.voice=true;
     if(revision!==null)payload.replace_from=revision;
     if(revision===null&&imagePoint){payload.image_point=imagePoint;imagePoint=null;}
     payload.private_web=$("privateWeb").checked||!(selectedAuto||selectedWeb);
@@ -518,14 +231,8 @@ async function sendTurn(text,files,revision=null,chosenLibrary=[],voice=false){
       else if(stopped||g.stop)$('status').textContent=revision===null?'Response stopped.':'Revision cancelled; original conversation preserved.';
     }
   }
-  if(complete&&!stopped&&!g.stop&&!errText&&v===sessionVersion&&g.id===chatId&&out?.node.data){
-    const text=out.node.data;
-    const last=currentMessages.at(-1);
-    const messageId=last?.role==='assistant'&&last.content===text?last.id:null;
-    return {text,chatId:g.id,messageId};
-  }
 }
-$('composer').onsubmit=e=>{e.preventDefault();if(!account||busy||loadingFiles||!hasDraft())return;sendTurn($('input').value.trim(),selectedFiles.slice(),null,librarySelection.slice());};
+$('composer').onsubmit=e=>{e.preventDefault();if(!account||busy||loadingFiles)return;sendTurn($('input').value.trim(),selectedFiles.slice(),null,librarySelection.slice());};
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!busy)$('composer').requestSubmit();}});
 let selectedFiles=[],loadingFiles=false;
 const fileExt=/\.(png|jpe?g|webp|txt|md|csv|json|py|js|ts|html|css|xml|yaml|yml|toml|ini|log|sh|c|cpp|h|java|rs|sql|pdf|docx|xlsx|pptx|zip)$/i;
